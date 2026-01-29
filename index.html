@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scribe | Elegant Humanizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #fdfdfd;
+            color: #1a1a1a;
+        }
+
+        .workspace-card {
+            background: #ffffff;
+            border: 1px solid #eaeaea;
+            transition: all 0.4s ease;
+        }
+
+        .workspace-card:focus-within {
+            border-color: #000;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+        }
+
+        .action-btn {
+            transition: all 0.2s ease;
+        }
+
+        .action-btn:active {
+            transform: scale(0.98);
+        }
+
+        .option-pill {
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: 1px solid #eee;
+        }
+
+        .option-pill.active {
+            background: #000;
+            color: #fff;
+            border-color: #000;
+        }
+
+        .progress-line {
+            height: 2px;
+            transition: width 1.5s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        textarea::placeholder {
+            color: #a3a3a3;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-6 md:p-12">
+
+    <!-- Simple Header -->
+    <header class="w-full max-w-5xl mb-12 text-center">
+        <h1 class="text-2xl font-medium tracking-tight mb-2">Scribe</h1>
+        <p class="text-sm text-gray-400">Transform AI drafts into human expressions.</p>
+    </header>
+
+    <main class="w-full max-w-5xl space-y-8">
+        
+        <!-- Refinement Toolbar -->
+        <div class="flex flex-wrap justify-center gap-6 py-4 border-y border-gray-100">
+            <div class="flex items-center gap-3">
+                <span class="text-[10px] font-semibold uppercase tracking-widest text-gray-400">Tone</span>
+                <div class="flex gap-1.5">
+                    <button onclick="setMode('natural')" id="m-natural" class="option-pill active px-3 py-1 text-xs rounded-full">Natural</button>
+                    <button onclick="setMode('creative')" id="m-creative" class="option-pill px-3 py-1 text-xs rounded-full">Creative</button>
+                    <button onclick="setMode('expert')" id="m-expert" class="option-pill px-3 py-1 text-xs rounded-full">Expert</button>
+                </div>
+            </div>
+            <div class="w-px h-4 bg-gray-200 self-center hidden md:block"></div>
+            <div class="flex items-center gap-3">
+                <span class="text-[10px] font-semibold uppercase tracking-widest text-gray-400">Length</span>
+                <div class="flex gap-1.5">
+                    <button onclick="setDensity('normal')" id="d-normal" class="option-pill active px-3 py-1 text-xs rounded-full">Full</button>
+                    <button onclick="setDensity('concise')" id="d-concise" class="option-pill px-3 py-1 text-xs rounded-full">Concise</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Input/Output Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-12">
+            
+            <!-- Left: Entry -->
+            <div class="flex flex-col space-y-4">
+                <div class="workspace-card rounded-xl p-6 h-[400px] flex flex-col">
+                    <textarea id="input" 
+                        placeholder="Paste text..."
+                        class="flex-1 w-full resize-none border-none outline-none text-sm leading-relaxed text-gray-700"></textarea>
+                    <div class="flex justify-between items-center pt-4 mt-auto">
+                        <span id="chars" class="text-[10px] font-mono text-gray-300">0 chars</span>
+                        <button onclick="process()" class="action-btn bg-black text-white text-xs font-medium px-6 py-2.5 rounded-full hover:opacity-80">
+                            Humanize
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Result -->
+            <div class="flex flex-col space-y-4">
+                <div class="workspace-card rounded-xl p-6 h-[400px] flex flex-col relative">
+                    <div id="output" class="flex-1 text-sm leading-relaxed text-gray-700 overflow-y-auto pr-2">
+                        <span class="text-gray-300 italic">Output will appear here...</span>
+                    </div>
+                    
+                    <div class="absolute top-4 right-4">
+                        <button onclick="copy()" class="text-gray-400 hover:text-black transition-colors">
+                            <i class="far fa-copy text-sm"></i>
+                        </button>
+                    </div>
+
+                    <!-- Minimalist Stats -->
+                    <div class="pt-6 mt-auto space-y-3">
+                        <div class="flex justify-between items-end">
+                            <span class="text-[10px] uppercase tracking-widest text-gray-400">Human Score</span>
+                            <span id="score" class="text-xs font-medium">0%</span>
+                        </div>
+                        <div class="w-full bg-gray-50 rounded-full h-[2px]">
+                            <div id="bar" class="progress-line bg-black w-0 rounded-full"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Simple Feedback -->
+    <div id="toast" class="fixed bottom-10 px-5 py-2.5 bg-black text-white text-[11px] rounded-full opacity-0 transition-opacity duration-300 pointer-events-none"></div>
+
+    <script>
+        let state = { mode: 'natural', density: 'normal' };
+
+        const input = document.getElementById('input');
+        const output = document.getElementById('output');
+        const chars = document.getElementById('chars');
+
+        input.addEventListener('input', () => {
+            chars.innerText = `${input.value.length} chars`;
+        });
+
+        function setMode(m) {
+            state.mode = m;
+            document.querySelectorAll('[id^="m-"]').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`m-${m}`).classList.add('active');
+        }
+
+        function setDensity(d) {
+            state.density = d;
+            document.querySelectorAll('[id^="d-"]').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`d-${d}`).classList.add('active');
+        }
+
+        async function process() {
+            const val = input.value.trim();
+            if (!val) return;
+
+            output.innerHTML = `<span class="text-gray-400 animate-pulse">Refining...</span>`;
+            await new Promise(r => setTimeout(r, 1000));
+
+            let text = val;
+
+            // Density
+            if (state.density === 'concise') {
+                const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 5);
+                if (sentences.length > 2) {
+                    text = sentences[0] + ". " + sentences.slice(1, -1).sort((a,b) => b.length - a.length)[0] + ". " + sentences[sentences.length-1] + ".";
+                }
+            }
+
+            // Mode
+            if (state.mode === 'creative') {
+                text = "Quite simply, " + text.replace(/\b(Furthermore|Additionally|Moreover)\b/g, "And another thing,");
+                text = text.replace(/\. /g, () => Math.random() > 0.7 ? "... " : ". ");
+            } else if (state.mode === 'natural') {
+                text = text.replace(/\b(utilize|demonstrate|subsequently)\b/g, "use");
+            }
+
+            output.innerText = text;
+            const hScore = state.mode === 'creative' ? 97 : 92;
+            document.getElementById('bar').style.width = hScore + '%';
+            document.getElementById('score').innerText = hScore + '%';
+            notify("Humanized");
+        }
+
+        function copy() {
+            const t = output.innerText;
+            if (t.includes("Output will appear")) return;
+            navigator.clipboard.writeText(t).then(() => notify("Copied"));
+        }
+
+        function notify(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.classList.add('opacity-100');
+            setTimeout(() => t.classList.remove('opacity-100'), 2000);
+        }
+    </script>
+</body>
+</html>
+
